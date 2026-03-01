@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026 Master Planner (ƏƏSMN Rəsmi)</title>
+    <style>
+        :root { 
+            --p: #004a99; --it: #e91e63; --wuf: #6b46c1; --f1: #e10600; 
+            --edu: #059669; --trip: #f59e0b; --bg: #f1f5f9; --border: #cbd5e1;
+        }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); margin: 0; padding: 10px; }
+        .wrapper { max-width: 1600px; margin: 0 auto; display: grid; grid-template-columns: 2.2fr 1fr; gap: 20px; }
+        .card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); border: 1px solid #e2e8f0; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 15px; }
+        .day { min-height: 180px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 10px; display: flex; flex-direction: column; gap: 4px; transition: 0.3s; }
+        .day-head { font-weight: 800; text-align: center; color: #475569; padding: 10px 0; font-size: 12px; }
+        .is-weekend { background-color: #fffbeb; } 
+        .is-holiday { background-color: #eff6ff; border: 2px solid var(--p); } 
+        .is-short-day { border: 2px dashed #fbbf24; background-color: #fffaf0; }
+        
+        .ev-tag { display: block; padding: 5px 8px; border-radius: 5px; color: white; font-size: 9px; font-weight: 700; text-decoration: none; line-height: 1.1; margin-bottom: 2px; }
+        .ev-wuf { background: var(--wuf); } .ev-f1 { background: var(--f1); }
+        .ev-it { background: var(--it); } .ev-edu { background: var(--edu); } .ev-trip { background: var(--trip); }
+        
+        .calc-box { background: #fff; color: #333; padding: 20px; border-radius: 15px; border: 1px solid #e2e8f0; margin-bottom: 20px; }
+        .calc-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed #ddd; font-size: 13px; }
+        .calc-row b { color: var(--p); }
+        .calc-input { width: 100%; margin: 15px 0; cursor: pointer; }
+        .total-box { background: var(--p); color: white; padding: 15px; border-radius: 10px; text-align: center; margin-top: 10px; }
+        .total-val { font-size: 28px; font-weight: 900; }
+        
+        .act-list { max-height: 500px; overflow-y: auto; padding-right: 10px; }
+        .act-item { border-left: 5px solid #ddd; padding: 10px; margin-bottom: 8px; background: #f9f9f9; font-size: 11px; border-radius: 4px; }
+        select { width: 100%; padding: 15px; border-radius: 10px; font-size: 16px; font-weight: 700; border: 2px solid var(--p); margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h2 id="mTitle" style="color:var(--p); margin:0;">2026 TƏQVİM</h2>
+            <select id="mSelect" onchange="renderApp()">
+                <option value="1">Yanvar</option><option value="2">Fevral</option>
+                <option value="3">Mart</option><option value="4">Aprel</option>
+                <option value="5" selected>May</option><option value="6">İyun</option>
+                <option value="7">İyul</option><option value="8">Avqust</option>
+                <option value="9">Sentyabr</option><option value="10">Oktyabr</option>
+                <option value="11">Noyabr</option><option value="12">Dekabr</option>
+            </select>
+        </div>
+        <div class="calendar-grid" id="calGrid"></div>
+    </div>
+
+    <div class="card">
+        <div class="calc-box">
+            <h3 style="margin-top:0; color:var(--p);">📊 Zaman Balansı (ƏƏSMN)</h3>
+            <div class="calc-row"><span>Ayın cəmi saatı:</span> <b id="totalMonthHrs">0</b></div>
+            <div class="calc-row"><span>İş vaxtı norması:</span> <b id="workHrs">0</b></div>
+            <div class="calc-row"><span>Yuxu saatı (8s/gün):</span> <b id="sleepHrs">0</b></div>
+            <label style="display:block; margin-top:12px; font-size:12px; font-weight:bold;">İş günləri sərbəst vaxt: <span id="hrLabel" style="color:var(--it)">3</span> saat</label>
+            <input type="range" min="0" max="6" value="3" class="calc-input" id="freeHrsInput" oninput="renderApp()">
+            <div class="total-box"><div style="font-size:10px;">TOPLAM SƏRBƏST VAXT</div><div class="total-val" id="monthlyTotal">0</div><div style="font-size:10px;">SAAT</div></div>
+        </div>
+        <h3 style="margin-top:0;">📋 Aktivliklər</h3>
+        <div class="act-list" id="actSide"></div>
+    </div>
+</div>
+
+<script>
+// Göndərdiyin rəsmi şəkilə əsasən təyin edilmiş qeyri-iş günləri
+const officialHolidays = {
+    1: [1, 2, 20],
+    3: [8, 9, 20, 21, 22, 23, 24, 25, 26, 27, 30],
+    5: [9, 28, 29],
+    6: [15, 16, 26],
+    11: [8, 9, 10, 17],
+    12: [31]
+};
+
+// Şəkildəki 7 saatlıq (ulduzlu) iş günləri
+const shortDays = { 1: [19], 3: [7, 19], 5: [8, 27], 6: [14, 25], 11: [7], 12: [30] };
+
+const allEvents = {
+    2: { 
+        9: {n: "Maksim Galkin", t:"it", l:"https://iticket.az/events/concerts/maxim-galkin"},
+        22: {n: "Vidalaşmadan getməyin", t:"it", l:"https://iticket.az/events/theatre/vidalasmadan-getmeyin"} 
+    },
+    3: { 
+        1: {n: "Cırtdan", t:"it", l:"https://iticket.az/events/kids/cirtdan"},
+        9: {n: "Neon Muzey", t:"trip", l:"https://tripsome.az/az/activities/96745db/neon-hesab-muzeyi"},
+        20: {n: "Alcatraz Quest", t:"trip", l:"https://tripsome.az/az/activities/5s5zxip/alcatraz-quest-oyun-efsanevi-hebsxana-macera"},
+        21: {n: "Atçılıq", t:"trip", l:"https://tripsome.az/az/activities/31eb3d9/seher-merkezi-at-sur"},
+        22: {n: "Keramika Lepka", t:"trip", l:"https://tripsome.az/az/activities/fc2c15f/keramikalepka-masterklassi-ag-seher"},
+        23: {n: "Paraşüt", t:"trip", l:"https://tripsome.az/az/activities/5f97bbc/parasut-parasut-nimcesi"},
+        24: {n: "EzRaider Turu", t:"trip", l:"https://tripsome.az/az/activities/0af3feb/ezraider-turu-yanardagh"},
+        25: {n: "Karting (F1)", t:"trip", l:"https://tripsome.az/az/activities/f180dfe/karting-sur-and-hiss-the-heyecan-of-formula-1"},
+        26: {n: "Hədəf Fokus", t:"trip", l:"https://tripsome.az/az/activities/7e6dc39/hedef-fokus"},
+        27: {n: "Qorxulu Kinoteatr", t:"trip", l:"https://tripsome.az/az/activities/6721237/qorxulu-kinoteatr-baki"},
+        30: {n: "17-ci Mərtəbə Romantika", t:"trip", l:"https://tripsome.az/az/activities/ab3f752/17-ci-mertebe-romantik-axsam"}
+    },
+    4: {
+        4: {n: "Zəncirlənmiş Prometey", t:"it", l:"https://iticket.az/events/theatre/zencirlenmis-prometey"},
+        12: {n: "Anime Symphony", t:"it", l:"https://iticket.az/events/concerts/anime-symphony"}
+    },
+    5: { 
+        3: {n: "Özcan Deniz", t:"it", l:"https://iticket.az/events/concerts/ozcan-deniz-m26"},
+        9: {n: "İlkin Dövlətov Konserti", t:"it", l:"https://iticket.az/events/concerts/1-cavan-ilkin-dovlatovs-concert"},
+        11: {n: "Orhan Ölmez", t:"it", l:"https://iticket.az/events/concerts/orhan-olmez"},
+        18: {n: "WUF13 Forum", t:"wuf", l:"https://wuf.unhabitat.org/"},
+        31: {n: "Anıl Emre Daldal", t:"it", l:"https://iticket.az/events/concerts/anil-emre-daldal"}
+    },
+    6: {
+        1: {n: "Mətanət İsgəndərli", t:"it", l:"#"},
+        21: {n: "PARFÜMER", t:"it", l:"https://iticket.az/events/theatre/parfumer"},
+        23: {n: "Astana KVN", t:"it", l:"#"}
+    },
+    7: { 3: {n: "Miri Yusif", t:"it", l:"#"}, 23: {n: "DREAM FEST", t:"wuf", l:"#"} },
+    9: { 20: {n: "FORMULA 1 BAKU", t:"f1", l:"#"} },
+    12: { 31: {n: "Həmrəylik Gecəsi", t:"it", l:"#"} }
+};
+
+function renderApp() {
+    const m = parseInt(document.getElementById('mSelect').value);
+    const freeHrsWorkDay = parseInt(document.getElementById('freeHrsInput').value);
+    document.getElementById('hrLabel').innerText = freeHrsWorkDay;
+    const grid = document.getElementById('calGrid');
+    const side = document.getElementById('actSide');
+    grid.innerHTML = ""; side.innerHTML = "";
+
+    const daysInMonth = new Date(2026, m, 0).getDate();
+    const firstDay = new Date(2026, m-1, 1).getDay();
+    ['BE','ÇA','ÇƏ','CA','CÜ','ŞƏ','BA'].forEach(n => grid.innerHTML += `<div class="day-head">${n}</div>`);
+    let offset = firstDay === 0 ? 6 : firstDay - 1;
+    for(let i=0; i<offset; i++) grid.innerHTML += `<div class="day" style="border:none"></div>`;
+
+    let tWorkHrs = 0, tOffDays = 0, tNormalWorkDays = 0, tShortDaysCount = 0;
+
+    for(let d=1; d<=daysInMonth; d++) {
+        const date = new Date(2026, m-1, d);
+        const dw = date.getDay();
+        const isW = (dw === 0 || dw === 6);
+        const isH = officialHolidays[m]?.includes(d);
+        const isS = shortDays[m]?.includes(d);
+        
+        let cls = "day";
+        if(isW || isH) { 
+            cls += (isW ? " is-weekend" : " is-holiday"); 
+            tOffDays++; 
+        } else if(isS) { 
+            cls += " is-short-day"; 
+            tShortDaysCount++; 
+            tWorkHrs += 7; 
+        } else { 
+            tNormalWorkDays++; 
+            tWorkHrs += 8; 
+        }
+
+        let evHTML = isH ? `<div style="color:var(--p); font-weight:800; font-size:9px;">QEYRİ-İŞ GÜNÜ</div>` : "";
+        if(isS) evHTML += `<div style="color:#d97706; font-size:8px; font-weight:700;">⏱️ -1 SAAT</div>`;
+        
+        if(allEvents[m] && allEvents[m][d]) {
+            const ev = allEvents[m][d];
+            evHTML += `<a href="${ev.l}" target="_blank" class="ev-tag ev-${ev.t}">${ev.n}</a>`;
+            side.innerHTML += `<div class="act-item ${ev.t}"><b>${d} ${document.getElementById('mSelect').options[m-1].text}:</b> <a href="${ev.l}" target="_blank">${ev.n}</a></div>`;
+        } else if(isW) {
+            if(dw === 6) evHTML += `<div class="ev-tag ev-edu">AI News & Coursera</div>`;
+            else evHTML += `<div class="ev-tag ev-edu">Language Hub</div>`;
+        }
+
+        grid.innerHTML += `<div class="${cls}"><b>${d}</b>${evHTML}</div>`;
+    }
+
+    document.getElementById('totalMonthHrs').innerText = daysInMonth * 24;
+    document.getElementById('workHrs').innerText = tWorkHrs;
+    document.getElementById('sleepHrs').innerText = daysInMonth * 8;
+    // Sərbəst vaxt: (Qeyri-iş günləri * 16) + (İş günləri * Seçilən saat) + (Qısa günlərdə əlavə 1 saat)
+    document.getElementById('monthlyTotal').innerText = (tOffDays * 16) + (tNormalWorkDays * freeHrsWorkDay) + (tShortDaysCount * (freeHrsWorkDay + 1));
+    document.getElementById('mTitle').innerText = document.getElementById('mSelect').options[m-1].text.toUpperCase() + " 2026";
+}
+renderApp();
+</script>
+</body>
+</html>
